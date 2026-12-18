@@ -19,7 +19,7 @@ function idb() {
 }
 async function tx(mode, fn) { const db = await idb(); return new Promise((res, rej) => { const t = db.transaction(ST, mode), s = t.objectStore(ST); const r = fn(s); t.oncomplete = () => res(r?.result); t.onerror = () => rej(t.error); }); }
 export const Store = {
-  async put(rec) { try { await tx('readwrite', s => s.put(rec)); } catch (e) { console.warn('store', e); } },
+  async put(rec) { try { await tx('readwrite', s => s.put(rec)); return true; } catch (e) { console.warn('store', e); return false; } },
   async list() { try { const db = await idb(); return await new Promise(res => { const out = []; const c = db.transaction(ST).objectStore(ST).openCursor(); c.onsuccess = () => { const cur = c.result; if (cur) { const { id, name, modified, thumb, pages, size } = cur.value; out.push({ id, name, modified, thumb, pages, size }); cur.continue(); } else res(out.sort((a, b) => b.modified - a.modified)); }; c.onerror = () => res([]); }); } catch { return []; } },
   async get(id) { try { const db = await idb(); return await new Promise(res => { const r = db.transaction(ST).objectStore(ST).get(id); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }); } catch { return null; } },
   async del(id) { try { await tx('readwrite', s => s.delete(id)); } catch { } },
@@ -53,7 +53,7 @@ export async function autosave(doc = App.doc) {
   const data = serialize(doc);
   const thumb = await thumbOf(doc);
   doc._thumb = thumb;
-  await Store.put({ id: doc.id, name: doc.name, modified: Date.now(), data, thumb, pages: doc.pages.length, size: data.length });
+  if (!await Store.put({ id: doc.id, name: doc.name, modified: Date.now(), data, thumb, pages: doc.pages.length, size: data.length })) doc._as = null;   // not stored: the next autosave round tries again
 }
 export async function saveDoc(doc = App.doc, as = false) {
   if (!doc) return;
